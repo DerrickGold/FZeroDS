@@ -1,0 +1,14 @@
+# Compact direct calls, I/O and DMA use these in addition to the shared list.
+?sr_call_row
+snes_readReg_at
+snes_writeReg
+ReadReg
+WriteReg
+ReadRegWord
+WriteRegWord
+ppu_dmaOamFast
+ppu_dmaSingleFast
+dma_run_to_idle
+sr_return_native
+sr_unobserved_wram
+?sr_commit_multiply

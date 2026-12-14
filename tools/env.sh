@@ -1,0 +1,31 @@
+# Source from the project root. Use the pinned tools for every part of the build.
+export GOWORK=off
+export SNESDS_ROOT=snesrecomp-nds SNESDS_RUNTIME=snesrecomp-go/runtime
+export SNESDS_STOCK_RAM=1 SNESDS_ROM_PAGING=1 SNESDS_ROM_SHADOW=0
+export SNESDS_SPC_BATCHING=upload
+export SNESDS_ARM7_LOCAL_IRQ=1
+export SNESDS_ARM7_CFLAGS="${SNESDS_ARM7_CFLAGS:-} -DSNESDS_ARM7_INPUT_LINE=224 -DSNESDS_DSP_FILTER_PCM=1 -DSNESDS_ARM7_LOCAL_BRR=1"
+. "$SNESDS_ROOT/tools/env.sh"
+
+export SNESDS_TOOL="$PWD/build/tools/snesds"
+export SNESDS_CORE_LIB=build/core/libgame.a
+export SNESDS_PORT_DIR=port SNESDS_PORT_INC="-Ibuild/gen -Iport"
+export SNESDS_ITCM_LIST="$SNESDS_ROOT/itcm_runtime.txt,$SNESDS_ROOT/itcm_compact.txt,port/itcm.txt"
+# Shared by the generated banks, runtime and adapter. Keep instruction
+# tracing at the latest block and preserve the interrupt and wait hooks.
+export SNESDS_RUNTIME_DEFS="$SNESDS_RUNTIME_DEFS \
+    -DSNESRECOMP_COMPACT_SHIPPING=1 -DSNESRECOMP_FAST_BUS=2 \
+    -DSNESRECOMP_BLOCK_TRACE_MODE=SNESRECOMP_BLOCK_TRACE_LATEST \
+    -DSNESDS_FAST_RESIDENT=1 -DSNESRECOMP_FAST_WRAM_CALLS=1 \
+    -DSNESDS_SPLIT_ROM_HITS=1 -DSNESRECOMP_PPU_HARDWARE_ONLY=1 \
+    -DSNESRECOMP_HDMA_MATRIX_PLAN=1 -DSNESRECOMP_HDMA_MATRIX_SPANS=1"
+# One DTCM index byte per 8 KiB ROM page. The platform's section attributes
+# put Page and CopyVideoWords in ITCM alongside the functions listed above.
+export SNESDS_CFLAGS="-DSNESDS_SCANOUT_ITCM=1 -DSNESDS_DTCM_ROM_INDEX=64 -DSNESDS_ROM_PAGE_BYTES=8192 \
+    -DSNESDS_ARM7_LOCAL_IRQ=$SNESDS_ARM7_LOCAL_IRQ \
+    -DSNESDS_DSP_MIX_GUARD=1 \
+    -DSNESDS_LTO_ITCM=1 -DSNESDS_RASTER_ROW_INDEX=1 -DSNESDS_SCANOUT_SPANS=1 -DSNESDS_SPARSE_AFFINE=1 \
+    -DSNESDS_VIDEO_MODE0=1 -DSNESDS_VIDEO_M7_WINDOW=1 \
+    -DSNESDS_VIDEO_M7_SPLIT_ADD=1 -DSNESDS_VIDEO_M7_AUTO_STEP=1 \
+    -DSNESDS_VIDEO_SPARSE_UPDATES=1 -DSNESDS_VIDEO_M7_VRAM_G=1 -DSNESDS_VIDEO_M7_STEP_DMA=1"
+export SNESDS_BANNER_TITLE='F-Zero DS;Experimental SNES port'

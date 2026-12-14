@@ -1,0 +1,23 @@
+# Local game dumps, save data and captures
+*.[sS][fF][cC]
+*.[sS][mM][cC]
+*.srm
+*.sav
+*.bak
+*.nds
+*.zip
+*.img
+*.img.idx
+*.bin
+*.rom
+*.wav
+
+# Generated code, tool caches, build output and local settings
+/build/
+/build-*/
+/gen/
+/local.mk
+.DS_Store
+
+*.tmp
+*.rec
