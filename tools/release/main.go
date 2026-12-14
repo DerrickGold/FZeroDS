@@ -130,7 +130,7 @@ func main() {
 	if err := os.WriteFile(filepath.Join("build", bundle), data, 0644); err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile("build/SHA256SUMS", []byte(sums), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join("build", player+".sha256"), []byte(sums), 0644); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Printf("Verified external-ROM release in build/\n%s", sums)

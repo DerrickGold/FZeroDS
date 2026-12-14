@@ -30,17 +30,17 @@ Both CPUs target the retail 4 MiB layout.
 
 ```sh
 make release ROM=/path/to/f-zero.sfc
-(cd build && shasum -a 256 -c SHA256SUMS)
+(cd build && shasum -a 256 -c FZeroDS.nds.sha256)
 ```
 
-Use `sha256sum -c SHA256SUMS` on Linux. The release target runs the
+Use `sha256sum -c FZeroDS.nds.sha256` on Linux. The release target runs the
 host tests, rebuilds the normal cartridge and writes these three files.
 
 | Output in `build/` | Use |
 |---|---|
 | `FZeroDS-v0.1.0.zip` | Player package with the cartridge, README, screenshots and notices |
 | `FZeroDS.nds` | The same external-ROM cartridge, ready to copy to a flashcart |
-| `SHA256SUMS` | SHA-256 hashes of the ZIP and the cartridge |
+| `FZeroDS.nds.sha256` | SHA-256 hashes of the ZIP and the cartridge |
 
 The [packager](tools/release/) checks the processor load addresses,
 external ROM path and digest, NitroFS directory and file contents.
