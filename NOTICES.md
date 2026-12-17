@@ -30,6 +30,6 @@ rights to redistribute game code or assets.
 
 The release archive collects these license texts in `licenses/`.
 In a source checkout, see the pinned
-[portable runtime notices](https://github.com/DerrickGold/snesrecomp-go/blob/695cd165f2b5305a18440e6f5246403eac9e57e8/THIRD_PARTY_NOTICES.md)
-and [platform notices](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/THIRD_PARTY_NOTICES.md).
+[portable runtime notices](https://github.com/DerrickGold/snesrecomp-go/blob/f076c1b5708a8e6596729215a5b4027d1de427a1/THIRD_PARTY_NOTICES.md)
+and [platform notices](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/THIRD_PARTY_NOTICES.md).
 The screenshots were taken with melonDS. The emulator is distributed separately.

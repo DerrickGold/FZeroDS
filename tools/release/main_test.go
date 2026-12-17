@@ -71,8 +71,9 @@ func TestPlayerArchive(t *testing.T) {
 	for _, file := range files {
 		write(file.source, []byte(file.name))
 	}
-	write("build/"+player, img)
-	write("build/FZeroDS-local.nds", append(bytes.Clone(img), rom...))
+	write("build/release/"+player, img)
+	write("build/debug/"+player, append(bytes.Clone(img), rom...))
+	write("build/"+player, []byte("stale player"))
 	write("f-zero.sfc", rom)
 	write("build/FZeroDS.srm", []byte("private"))
 	a, sums, err := pack(rom)

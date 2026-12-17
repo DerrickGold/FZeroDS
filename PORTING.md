@@ -1,6 +1,6 @@
 # Bringing up F-Zero on the DS
 
-Read [the shared platform checklist](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/PORTING.md) alongside
+Read [the shared platform checklist](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/PORTING.md) alongside
 this example. The ROM hash, instruction sequences, entry points, scanline
 handlers, save layout and input schedule below are specific to the checked
 North American cartridge.
@@ -40,13 +40,13 @@ tool handles the two calling conventions that previously required a temporary
 rewrite during compilation.
 
 - `PHK / JSR` pushes the program bank before the short return word. The
-  [runtime](https://github.com/DerrickGold/snesrecomp-go/blob/695cd165f2b5305a18440e6f5246403eac9e57e8/runtime/src/core/return_boundary.c) checks the
+  [runtime](https://github.com/DerrickGold/snesrecomp-go/blob/f076c1b5708a8e6596729215a5b4027d1de427a1/runtime/src/core/return_boundary.c) checks the
   actual return. An RTL that pops the exact caller address within its
   native WRAM stack bounds keeps the third pop and restores the bank.
   An RTS leaves the bank byte for the caller. Code can enter directly at
   the JSR or jump to another bank before returning.
 - `PHK / PER +3 / JML` pushes the address of the final JML byte.
-  [Decoded control flow](https://github.com/DerrickGold/snesrecomp-go/blob/695cd165f2b5305a18440e6f5246403eac9e57e8/internal/decoder/stack_targets.go)
+  [Decoded control flow](https://github.com/DerrickGold/snesrecomp-go/blob/f076c1b5708a8e6596729215a5b4027d1de427a1/internal/decoder/stack_targets.go)
   identifies the next instruction in the caller bank as a potential RTL
   destination. The generator requests all four M/X combinations there.
   The original instructions still run and the return uses live widths.
@@ -60,9 +60,13 @@ synthetic cartridge.
 
 ## Performance settings
 
-[The build](tools/build.sh) requests compact shipping output with direct
-call routes and `--experimental-semantic-ir=gathers`. The compact output
-uses 354 distinct `sr_compact_gather_*` helpers for groups of direct-page
+[The build](tools/build.sh) requests compact shipping output with guest
+`-O2`, direct call routes and `--experimental-semantic-ir=gathers`. The
+recompiler keeps CPU state in locals across proven guest operations and
+hands control back to the ordinary body at unsupported boundaries.
+`-fdrop-unreached --host-source port` trims untraced register widths while
+retaining variants named in the port. The compact output uses
+`sr_compact_gather_*` helpers for groups of direct-page
 accesses, indirect reads and stores, and complete hardware multiplies.
 Before the first write it checks live CPU state, addressing bounds and
 observers. Ineligible groups execute the original operations. Pointer
@@ -82,15 +86,14 @@ The 64-entry ROM index fits in DTCM. It tracks the 8 KiB pages of this
 512 KiB cartridge. The ROM data stays in the shared platform cache.
 [The port ITCM list](port/itcm.txt) adds direct call, register and DMA
 routines to the shared lists. [Compiler attributes](port/compact_attributes.h)
-place shared REP and SEP helpers in ITCM. After compilation,
-[the placement tool](tools/itcm/main.go) reads ARM call relocations and
-symbol sizes from the archive. It ranks ordinary shared opcode and macro
-helpers by static references divided by the square root of their size
-with a 32-byte minimum. Each candidate needs at least four references.
-The current toolchain places 65 helpers in 3,896 of the 3,900 bytes
-reserved for this step. The final link uses 31,504 of the 32,768 ITCM
-bytes, leaving 1,264 bytes for layout changes.
-Neither the generator nor the placement tool consumes a replay.
+place shared REP and SEP helpers in ITCM. The shared ARM9 build driver
+uses these settings for a trial link with relocations, then runs
+`snesds fit` with the recompiler's `--program-report` output. It uses
+static execution estimates, linked sizes and call sites to select
+helpers and promoted routines for the 32 KiB of ITCM. The final link
+uses that list and enforces the retail memory limits. The port keeps
+all game code resident and needs no code overlay. Neither placement
+nor generation consumes replay data. See the [build options](BUILDING.md#compiler-and-placement).
 
 ## Native course and vehicle routines
 
@@ -125,13 +128,21 @@ projection at `$DADC` reuses the single-vehicle calculation at `$DBC4`.
 Run `make` then `make test-hle`. The [host fixture](tests/hle/test.c)
 runs 512 deterministic inputs per dispatch row and 512 additional cases
 at `$9144` for 9,728 paired comparisons. The extra cases cover each braking
-index with both values of the high speed bit. The first execution uses generated code throughout. The
+index with both values of the high speed bit. The first execution uses ordinary generated code throughout. The
 second must enter the guarded native routine. Any generated continuation
 runs with nested native callbacks disabled. It checks the CPU state including packed status and flag mirrors,
 all 128 KiB of WRAM including stack residue, the last block PC, multiplier
 latches and the hardware cycle estimate. It also exercises rejected calls
 and observer masks. The tests cover all four M/X combinations for the
 course routines and the accepted widths for the vehicle paths.
+The test regenerates an unpruned reference in a temporary directory.
+A second host comparison uses the generated cartridge sources whenever
+promotion is enabled. It counts pruned widths separately and requires
+actual entries into promoted code. Promoted routines can report the
+return instruction as their last PC and leave the cached status byte
+unchanged until consumed. This pass reports both diagnostic differences,
+packs P from the live flags and checks the complete resulting CPU state,
+WRAM, multiplier state and cycles. The driving replay exercises the DS binary.
 
 ### ROM use and preloading
 
@@ -169,7 +180,7 @@ the first four extra native routines. The preload exchanges about six
 emulated refreshes at startup for predictable access to any course.
 Flashcart launch time can differ. Check the 28-byte
 `g_snesds_rom_shadow_stats` at a checkpoint using
-[rom_shadow.h](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/arm9/rom_shadow.h). In the stock build
+[rom_shadow.h](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/arm9/rom_shadow.h). In the stock build
 `loads`, `boot_loads` and `populated_slots` were all 64 with zero evictions.
 Smaller cache configurations retain on-demand reads.
 
@@ -189,7 +200,15 @@ checks now require zero recorded traps as well as matching output.
 
 ## Limits and measurements
 
-The current build generates 2,274 variants. The generator reports 54
+The 4 MiB build with state promotion and `fit` keeps 783 width variants
+and omits 1,491. It promotes 703 routines plus 48 shared pieces. The
+generator reports 5 unresolved indirect sites and 18 stub markers. The
+trial placement selected 16 additional promoted bodies and the final
+link used 32,512 bytes of the 32,768 bytes of ITCM. The ARM9 debug ELF
+reported 1,246,432 bytes of text, 564 bytes of data and 504,436 bytes
+of BSS. See the [build settings](BUILDING.md#compiler-and-placement).
+
+Before guest state promotion the build generated 2,274 variants and reported 54
 unresolved indirect sites and 101 stub markers, including repeated sites
 across variants. The example explicitly uses `--allow-stubs`. The runtime
 can resolve a live jump using its registered targets. A missing body can warn
@@ -197,7 +216,7 @@ and return. Inspect `g_fzero` in the ARM9 ELF for NMI and IRQ counts,
 failure code, source PC and target PC. See `build/build.log` for the
 static counts. A passing replay only covers the paths it visits.
 
-The ARM9 ELF for the external-ROM build reports 1,509,296 bytes of text,
+That external-ROM build reported 1,509,296 bytes of ARM9 text,
 564 bytes of initialized data and 501,836 bytes of BSS. These figures
 exclude dynamic allocations and other DS memory reservations. The
 benchmark cartridge adds replay controls and uses a temporary NitroFS
@@ -206,7 +225,7 @@ copy of the original ROM.
 ### Measuring the race
 
 Run `make bench MELONDS=/path/to/melonds-stock` with the
-[calibrated runner](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/patches/melonDS/README.md). This runs
+[calibrated runner](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/patches/melonDS/README.md). This runs
 the Grand Prix replay in the 4 MiB interpreter with `--arm9-cache timed`.
 The guest clock covers 264 intervals between consecutive calls to
 `RtlRunFrame`, from boundary 1,035 to 1,299, including presentation waits.
@@ -232,7 +251,7 @@ helper instruction set reduced instruction cache misses from 13,339 to
 little further but increased mean frame time by 1.98 ms. The 18
 semantic passes alone saved 0.12 ms and added
 17,000 bytes of ARM9 text. That small difference could be due to placement,
-so the current build leaves that combination disabled.
+so that exact combination was left disabled.
 
 The broader configuration used those passes alongside composed IR,
 native hot paths, internal tails, native select, shared ALU operations
@@ -337,8 +356,23 @@ ARM9 cache model. The game renders every frame.
 | Drive with incremental DMA and filtered PCM | 59.83 | 2,245/2,245 | 14.61 | 15.53 | 16.80 | 2 |
 | Drive with BRR loop in local RAM | 59.83 | 2,245/2,245 | 14.61 | 15.53 | 16.83 | 1 |
 | Drive with ARM9 priority during Mode 7 | 59.83 | 2,245/2,245 | 14.67 | 15.58 | 16.85 | 3 |
+| Drive with guest `-O2`, width pruning, `fit` and game HLE | 59.83 | 2,245/2,245 | 11.78 | 12.47 | 13.33 | 0 |
 | Short acceleration with sparse updates | 59.83 | 264/264 | 14.30 | 15.04 | 15.45 | 0 |
 | Long acceleration with sparse updates | 59.83 | 1,264/1,264 | 13.67 | 14.79 | 15.70 | 0 |
+
+The 16 December 2026 run used compiler `f076c1b`, DS layer `ea74b15`
+and the normal `make bench-drive` settings, including manual replacements.
+Its busiest 60 updates averaged 12.40 ms of modeled work. Cache misses
+per update averaged 4,163 instruction, 2,919 data read and 7,307 data write
+misses. All 3,050 WRAM checkpoints, final pixels, raster interrupt counts
+and sound checks passed. This measures the combined build. The timed
+cartridge is temporary. Use these SHA-256 values when checking comparability.
+
+| Input | SHA-256 |
+| --- | --- |
+| Timed interpreter | `68ce89e06adad9ac434508d1200bca412fe7c3f0287c8d0eab9076324b4e68a7` |
+| Driving replay | `72e18b988cc52889c459c871a776f0151db5cb14d6d2435a9ef314d6cbe68250` |
+| Replay cartridge | `a6445f7a2e1d0caef41d5182d043c8f6265be49536ab065a8ad437cda37b7441` |
 
 The drive measures boundaries 755 through 3,000. Its busiest 60 intervals
 averaged 15.40 ms before the sparse renderer, 15.02 ms with sparse updates
@@ -371,7 +405,7 @@ here and opt-in for other ports.
   has that step in BG3PB and BG3PD. The header and final row stay outside
   the calculation. Both axes fit on all 356,955 adjacent track pairs in
   the recorded drive. A constant one-pixel step would be wrong for
-  perspective. The [physical probe](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/PERFORMANCE.md#affine-stepping)
+  perspective. The [physical probe](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/PERFORMANCE.md#affine-stepping)
   tested synthetic rows. Hardware gameplay with this option is unverified.
 - `SNESDS_VIDEO_SPARSE_UPDATES` separates the low map byte from the high
   character byte of each Mode 7 word. After the initial load, only changed
@@ -406,7 +440,7 @@ rows when the header grows. These lines are emulator measurements.
 | Background DMA copies | 2,522 spans totaling 89,640 bytes, including tiled maps |
 | Sprite tile DMA | 224 spans totaling 35,200 bytes |
 
-In the [v3.1 timing probe](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/PERFORMANCE.md#timing-the-start-of-vblank),
+In the [v3.1 timing probe](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/PERFORMANCE.md#timing-the-start-of-vblank),
 the measured device penalty for the three OAM and palette copies sums to
 3.82 µs per frame in VBlank with ARM7 polling. This excludes the extended
 palette stores and interrupt overhead. The much larger 16 KiB map tests
@@ -469,7 +503,7 @@ placement. Bus transactions and hardware stalls require separate tests.
 The queued DSP register stream matched byte for byte across 157,996
 writes including SPC cycle timestamps. This does not check the analog
 output. Most remaining shared code at VBlank entry handles input and
-FIFO delivery. The [standalone timing probe](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/diagnostics/README.md#interrupts-and-input)
+FIFO delivery. The [standalone timing probe](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/diagnostics/README.md#interrupts-and-input)
 tests whether the ARM9 delay follows input to line 224 and checks for
 stale scale, rotation and origin values in captured pixels. The effect
 on physical track flicker remains unverified.
@@ -491,7 +525,7 @@ The **FZ M7+VRG** build uses these options from [tools/env.sh](tools/env.sh).
   both buttons and their releases with the new timing.
 - `SNESDS_VIDEO_M7_VRAM_G` gives DMA 0 a separate source for matrix
   and origin reads. The 10,780-byte transfer includes the duplicate
-  frame and cost about 290 µs in the [physical probe](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/PERFORMANCE.md#affine-stepping).
+  frame and cost about 290 µs in the [physical probe](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/PERFORMANCE.md#affine-stepping).
   The renderer can reuse a repeated frame or publish directly from main
   RAM late in VBlank. The title uses a different blend path from racing.
   It now gets X/Y steps as well. In the previous build its affine words
@@ -680,9 +714,9 @@ Keep the upload separate from gameplay timing when comparing changes.
 
 ### Shared fixes and port adoption
 
-This release pins [snesrecomp-nds at `3972485`](https://github.com/DerrickGold/snesrecomp-nds/tree/3972485b41b619c8bb9e2d3672e58e261e26fe39).
-See the [shared porting guide](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/PORTING.md) and
-[hardware notes](https://github.com/DerrickGold/snesrecomp-nds/blob/3972485b41b619c8bb9e2d3672e58e261e26fe39/PERFORMANCE.md) for the full settings.
+This release pins [snesrecomp-nds at `ea74b15`](https://github.com/DerrickGold/snesrecomp-nds/tree/ea74b150916e54f47b821fabbe1d8e422e3d0ffa).
+See the [shared porting guide](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/PORTING.md) and
+[hardware notes](https://github.com/DerrickGold/snesrecomp-nds/blob/ea74b150916e54f47b821fabbe1d8e422e3d0ffa/PERFORMANCE.md) for the full settings.
 
 | Shared feature | Check before enabling in another port |
 |---|---|

@@ -78,20 +78,25 @@ Please leave ROMs and save files out of reports.
 
 [snesrecomp-go](https://github.com/DerrickGold/snesrecomp-go) translates
 the game code ahead of time. [snesrecomp-nds](https://github.com/DerrickGold/snesrecomp-nds)
-provides the DS hardware layer. ARM9 runs the game and prepares the display.
+provides the DS hardware layer. Both build targets use the recompiler's
+compact `-O2` output and the shared `snesds fit` tool to place code in
+ARM9 instruction RAM. See [the build options](BUILDING.md#compiler-and-placement).
+ARM9 runs the game and prepares the display.
 ARM7 runs the SPC700 and mixes the audio.
 
 To build the external-ROM cartridge from source, install Go 1.27.4
-or newer, GNU Make and BlocksDS through Wonderful. In a POSIX shell run
+or newer, GNU Make, a host C compiler and BlocksDS through Wonderful.
+In a POSIX shell run
 
 ```sh
 git clone --recurse-submodules https://github.com/DerrickGold/FZeroDS.git
 cd FZeroDS
-make ROM=/path/to/f-zero.sfc
+make release ROM=/path/to/f-zero.sfc
 ```
 
-The result is `build/FZeroDS.nds`. Use `make release` with the same ROM
-setting for a checked ZIP and SHA-256 hashes.
+The release target writes `build/release/FZeroDS.nds` with a verified ZIP
+and SHA-256 hashes in the same directory. Plain `make` runs the same target.
+Use `make debug` for an emulator cartridge with the ROM embedded. Keep `build/debug/` private.
 
 FZeroDS is an independent fan project. The [MIT license](LICENSE) covers
 the original port source and documentation. Game content, screenshots

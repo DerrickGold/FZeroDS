@@ -1,6 +1,10 @@
 #!/bin/sh
 # The shared platform scripts use build/game and build/arm7-stock relative to cwd.
 set -e
+if [ ! . -ef "$(dirname "$0")/.." ]; then
+    echo "Run this script from the FZeroDS project root." >&2
+    exit 2
+fi
 mode=$1
 case "$mode" in
     all|local|capture) check=0 ;;
@@ -15,20 +19,30 @@ if [ ! -f "$ROM" ]; then
     echo "Missing $ROM. Supply a headerless US revision 0 dump with make ROM=/path/to/f-zero.sfc" >&2
     exit 1
 fi
+# Keep code generation and layout identical across replay, debug and release.
+case "$GUEST_OPT" in O2|O3|'') ;; *) echo "GUEST_OPT must be O2, O3 or empty." >&2; exit 2 ;; esac
+case "$DROP_UNREACHED:$FIT" in
+    0:0|0:1|1:0|1:1) ;;
+    *) echo "DROP_UNREACHED and FIT must each be 0 or 1." >&2; exit 2 ;;
+esac
+if [ -z "$GUEST_OPT" ] && [ "$DROP_UNREACHED" = 1 ]; then
+    echo "Use DROP_UNREACHED=0 when disabling guest state promotion." >&2
+    exit 2
+fi
 case "$JOBS" in ''|0*|*[!0-9]*) echo "JOBS must be a positive integer." >&2; exit 2 ;; esac
 . tools/env.sh
-output=build/FZeroDS.nds
+output=build/release/FZeroDS.nds
 if [ "$mode" = local ]; then
-    output=build/FZeroDS-local.nds
+    output=build/debug/FZeroDS.nds
 elif [ "$mode" = capture ]; then
     case "${SNESDS_M7_CAPTURE_AB:-0}" in
         0|1) ;;
         *) echo "SNESDS_M7_CAPTURE_AB must be 0 or 1." >&2; exit 2 ;;
     esac
     export SNESDS_CFLAGS="$SNESDS_CFLAGS -DSNESDS_M7_CAPTURE=1 -DSNESDS_M7_CAPTURE_X=1 -DSNESDS_M7_CAPTURE_AB=${SNESDS_M7_CAPTURE_AB:-0}"
-    output=build/FZeroDS-capture.nds
+    output=build/debug/FZeroDS-capture.nds
 fi
-for tool in go arm-none-eabi-gcc arm-none-eabi-g++ arm-none-eabi-objdump "$BLOCKSDS/tools/ndstool/ndstool"; do
+for tool in go arm-none-eabi-gcc arm-none-eabi-g++ arm-none-eabi-nm "$BLOCKSDS/tools/ndstool/ndstool"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool. See README.md." >&2; exit 1; }
 done
 if [ "$check" = 1 ]; then
@@ -56,11 +70,19 @@ run go build -o build/tools/prepare ./tools/prepare
 run build/tools/prepare "$ROM" "$tmp"
 run go -C snesrecomp-go build -o "$PWD/build/tools/v2regen" ./cmd/v2regen
 run go -C snesrecomp-nds build -o "$SNESDS_TOOL" ./cmd/snesds
-stage "Generating compact 65816 code"
-run build/tools/v2regen regen --rom "$ROM" --cfg-dir recomp \
-    --out-dir "$tmp/gen" --funcs-out "$tmp/gen/funcs.h" \
-    --compact-code --experimental-direct-routes --experimental-semantic-ir=gathers \
-    --allow-stubs --jobs "$JOBS"
+set --
+if [ -n "$GUEST_OPT" ]; then set -- "-$GUEST_OPT"; fi
+if [ "$DROP_UNREACHED" = 1 ]; then
+    set -- "$@" -fdrop-unreached --host-source port
+fi
+unset SNESDS_FIT_REPORT
+if [ "$FIT" = 1 ]; then
+    mkdir -p build/fit
+    export SNESDS_FIT_REPORT=build/fit/program.json
+    set -- "$@" --program-report "$SNESDS_FIT_REPORT"
+fi
+stage "Generating compact 65816 code (guest ${GUEST_OPT:-legacy}, drop unreached $DROP_UNREACHED, fit $FIT)"
+run sh tools/regen.sh "$tmp/gen" "$@"
 # All translation units must come from the same pass, even after a bank split.
 mv "$tmp/rom_hash.h" "$tmp/gen/"
 if [ -d build/gen ] && diff -qr "$tmp/gen" build/gen >/dev/null; then
@@ -74,9 +96,8 @@ grep -E ' banks, .* variants,|unresolved indirect sites|STUB LINT' "$log" || tru
 
 stage "Compiling the retail ARM9 core and ARM7 audio"
 run make -f tools/core.mk -j"$JOBS"
-run go run ./tools/itcm "$SNESDS_CORE_LIB" "$tmp/itcm.txt"
-export SNESDS_ITCM_LIST="$SNESDS_ITCM_LIST,$tmp/itcm.txt"
 run sh "$SNESDS_ROOT/tools/build_arm7.sh"
+if [ "$FIT" = 1 ]; then stage "Planning ARM9 instruction RAM with snesds fit"; fi
 if ! sh "$SNESDS_ROOT/tools/build_arm9.sh" >> "$log" 2>&1; then
     if [ -f build/game/link.log ]; then tail -n 16 build/game/link.log >&2; fi
     tail -n 12 "$log" >&2
@@ -102,5 +123,6 @@ else
 fi
 run sh "$SNESDS_ROOT/tools/pack_cartridge.sh" "$tmp/game.nds" \
     build/game/game.elf build/arm7-stock/arm7.elf "$tmp/nitrofs"
+mkdir -p "${output%/*}"
 mv "$tmp/game.nds" "$output"
 echo "Built $output"

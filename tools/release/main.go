@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	player = "FZeroDS.nds"
-	bundle = "FZeroDS-v0.1.0.zip"
+	releaseDir = "build/release"
+	player     = "FZeroDS.nds"
+	bundle     = "FZeroDS-v0.1.0.zip"
 )
 
 // NitroFS has one root directory, with file ID 0 pointing to port.txt.
@@ -64,7 +65,7 @@ func verify(cart, rom []byte) error {
 // Never walk the checkout or build directory. Either can contain game
 // dumps, saves, emulator captures and private test cartridges.
 var files = []struct{ name, source string }{
-	{player, "build/" + player},
+	{player, filepath.Join(releaseDir, player)},
 	{"README.md", "README.md"},
 	{"LICENSE", "LICENSE"},
 	{"NOTICES.md", "NOTICES.md"},
@@ -127,11 +128,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join("build", bundle), data, 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(releaseDir, bundle), data, 0644); err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join("build", player+".sha256"), []byte(sums), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(releaseDir, player+".sha256"), []byte(sums), 0644); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("Verified external-ROM release in build/\n%s", sums)
+	fmt.Printf("Verified external-ROM release in %s/\n%s", releaseDir, sums)
 }

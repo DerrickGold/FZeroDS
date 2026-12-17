@@ -9,8 +9,13 @@ add_compile_definitions(
     SNESRECOMP_BLOCK_TRACE_MODE=SNESRECOMP_BLOCK_TRACE_LATEST
     SNESRECOMP_TRACE=0 SNESRECOMP_TRACE_RECORDER=0 SNESRECOMP_REVERSE_DEBUG=0
     SNESRECOMP_WATCHDOG=0 SNESRECOMP_COUNT_WATCHDOG_HEADERS=0)
+option(FZERO_CHECK_PROMOTED "Check the generated cartridge sources" OFF)
+if(FZERO_CHECK_PROMOTED)
+    add_compile_definitions(FZERO_CHECK_PROMOTED=1 SNESRECOMP_PROMOTED_COUNTS=4096)
+endif()
 add_subdirectory("${rt}" runtime EXCLUDE_FROM_ALL)
-file(GLOB banks "${root}/build/gen/*.c")
+set(FZERO_GENERATED_DIR "${root}/build/gen" CACHE PATH "Guest code for the HLE comparison")
+file(GLOB banks "${FZERO_GENERATED_DIR}/*.c")
 if(NOT banks)
     message(FATAL_ERROR "Build FZeroDS first to generate the guest routines")
 endif()
@@ -24,4 +29,4 @@ add_executable(check_hle test.c "${root}/port/tables.c" "${root}/port/course.c" 
     "${root}/port/driving.c" "${root}/port/direction.c"
     "${rt}/examples/minimal_game/game_module.c" ${banks})
 target_link_libraries(check_hle PRIVATE snesrecomp::runtime)
-target_include_directories(check_hle PRIVATE "${root}/port" "${rt}/src" "${rt}/examples/minimal_game" "${root}/build/gen")
+target_include_directories(check_hle PRIVATE "${root}/port" "${rt}/src" "${rt}/examples/minimal_game" "${FZERO_GENERATED_DIR}")

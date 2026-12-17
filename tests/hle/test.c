@@ -13,6 +13,10 @@
 
 /* The comparison harness inspects the same bus state as the runtime tests.
  * Nothing in the game adapter needs access to these internal definitions. */
+#ifdef FZERO_CHECK_PROMOTED
+#include "snesrecomp/game/promoted.h"
+static unsigned pruned, promoted, changed_marker, changed_cache;
+#endif
 extern SrEventMask g_sr_runner_event_mask;
 static Snes snes;
 static Cart cart;
@@ -270,6 +274,15 @@ static void run(uint32 address, unsigned n)
             put(dp + 0xb2a, ((n - 512) << 7) | (n & 256 ? 127 : 0));
         }
     }
+#ifdef FZERO_CHECK_PROMOTED
+    /* Preserve the random input sequence even for omitted widths. */
+    if (!route->variant[mx]) {
+        ++pruned;
+        return;
+    }
+    memset(g_sr_promoted_counts, 0, sizeof g_sr_promoted_counts);
+    uint8 raw_status = 0;
+#endif
     unsigned latch = 0, product = 0, block = 0;
     uint64_t cycles = 0;
     CpuState original = g_cpu, expected;
@@ -288,6 +301,22 @@ static void run(uint32 address, unsigned n)
                     allowed, hits, g_recomp_stack_top);
             exit(1);
         }
+#ifdef FZERO_CHECK_PROMOTED
+        /* Promoted exits can leave P cached until consumed and mark the
+         * return instruction instead of the start of its block. Record
+         * both diagnostics separately and compare all live flags. The
+         * ordinary-code test compares both raw fields exactly. */
+        if (!use_hle) {
+            raw_status = g_cpu.P;
+            for (unsigned i = 0; i < SNESRECOMP_PROMOTED_COUNTS; ++i)
+                if (g_sr_promoted_counts[i].count && g_sr_promoted_counts[i].key == (address | mx << 24))
+                    ++promoted;
+        } else {
+            changed_cache += raw_status != g_cpu.P;
+            changed_marker += block != g_sr_current_guest_block;
+        }
+        cpu_mirrors_to_p(&g_cpu);
+#endif
         if (!use_hle) {
             memcpy(reference, g_ram, sizeof reference);
             expected = g_cpu;
@@ -296,7 +325,10 @@ static void run(uint32 address, unsigned n)
             cycles = g_main_cpu_cycles_estimate;
             block = g_sr_current_guest_block;
         } else if (latch != snes.multiplyA || product != snes.multiplyResult ||
-                   cycles != g_main_cpu_cycles_estimate || block != g_sr_current_guest_block ||
+                   cycles != g_main_cpu_cycles_estimate ||
+#ifndef FZERO_CHECK_PROMOTED
+                   block != g_sr_current_guest_block ||
+#endif
                    memcmp(reference, g_ram, sizeof reference) ||
                    memcmp(&expected, &g_cpu, sizeof expected)) {
             fprintf(stderr, "%06x case %u\n", address, n);
@@ -342,6 +374,17 @@ int main(void)
         run(0x009144, i);
         ++comparisons;
     }
-    printf("PASS  %u course and vehicle comparisons with guard checks\n", comparisons);
+#ifdef FZERO_CHECK_PROMOTED
+    if (!promoted) {
+        fputs("No promoted routine entered by the host comparisons\n", stderr);
+        return 1;
+    }
+    printf("PASS  %u cartridge-source checks, %u entered promoted code, %u pruned width cases skipped\n",
+           comparisons - pruned, promoted, pruned);
+    printf("      Differences in diagnostic block PC: %u, cached P before packing: %u\n",
+           changed_marker, changed_cache);
+#else
+    printf("PASS  %u ordinary course and vehicle comparisons with guard checks\n", comparisons);
+#endif
     return 0;
 }
